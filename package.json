@@ -1,0 +1,42 @@
+{
+  "name": "order-launcher",
+  "version": "1.0.0",
+  "description": "Order Launcher — Minecraft 1.20.1 Forge",
+  "main": "main.js",
+  "scripts": {
+    "start": "cmd /c \"set ELECTRON_RUN_AS_NODE=&& electron .\"",
+    "build": "cmd /c \"set ELECTRON_RUN_AS_NODE=&& electron-builder --win\""
+  },
+  "keywords": [],
+  "author": "Stoshka",
+  "license": "ISC",
+  "type": "commonjs",
+  "build": {
+    "appId": "com.stoshka.orderlauncher",
+    "productName": "Order Launcher",
+    "copyright": "Copyright © 2026 Stoshka",
+    "win": {
+      "icon": "assets/exe-icon.ico",
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "${productName}.${ext}"
+    },
+    "portable": {
+      "artifactName": "${productName}.${ext}"
+    }
+  },
+  "dependencies": {
+    "adm-zip": "^0.6.1",
+    "minecraft-launcher-core": "^3.18.2"
+  },
+  "devDependencies": {
+    "electron": "^45.6.0",
+    "electron-builder": "^26.18.0"
+  }
+}
