@@ -2,7 +2,7 @@ const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
-const { spawn, execFileSync } = require('child_process');
+const { spawn, execFile, execFileSync } = require('child_process');
 const { Client, Authenticator } = require('minecraft-launcher-core');
 const AdmZip = require('adm-zip');
 
@@ -10,6 +10,7 @@ const DEFAULT_GDRIVE_FILE_ID = '13emIc6QbW-LDZwd7UfRrE8qErACfoJdG';
 const DEFAULT_FORGE_VERSION = '1.20.1-47.4.28';
 const MANIFEST_URL = 'https://raw.githubusercontent.com/Stoshka115/Order-Launcher/main/manifest.json';
 const GITHUB_RELEASES_API = 'https://api.github.com/repos/Stoshka115/Order-Launcher/releases/latest';
+const LATEST_EXE_URL = 'https://github.com/Stoshka115/Order-Launcher/releases/latest/download/Order.Launcher.exe';
 const CUSTOM_SKIN_LOADER_URL = 'https://cdn.modrinth.com/data/idMHQ4n2/versions/yyYvYfZI/CustomSkinLoader_Universal-15.1.jar';
 const CUSTOM_SKIN_LOADER_JAR = 'CustomSkinLoader_Universal-15.1.jar';
 const JAVA17_URL = 'https://api.adoptium.net/v3/binary/latest/17/ga/windows/x64/jre/hotspot/normal/eclipse';
@@ -195,17 +196,22 @@ async function ensureJava17(gameDir, sendStatus) {
   return localJavaExe;
 }
 
-function fetchJsonWithCurl(url, timeoutSec = 8) {
-  try {
-    const out = execFileSync(
+function fetchJsonAsync(url, timeoutSec = 8) {
+  return new Promise((resolve) => {
+    execFile(
       'curl.exe',
       ['-sL', '--max-time', String(timeoutSec), '-H', 'User-Agent: Order-Launcher', url],
-      { encoding: 'utf-8', timeout: (timeoutSec + 2) * 1000, windowsHide: true }
+      { encoding: 'utf-8', timeout: (timeoutSec + 2) * 1000, windowsHide: true },
+      (err, stdout) => {
+        if (err || !stdout) return resolve(null);
+        try {
+          resolve(JSON.parse(stdout));
+        } catch {
+          resolve(null);
+        }
+      }
     );
-    return JSON.parse(out);
-  } catch {
-    return null;
-  }
+  });
 }
 
 function isNewerVersion(remoteVer, localVer) {
@@ -226,23 +232,44 @@ function isNewerVersion(remoteVer, localVer) {
   return false;
 }
 
-function fetchRemoteManifest() {
+async function fetchRemoteManifest() {
   const fallback = {
+    launcherVersion: app.getVersion(),
+    launcherUrl: LATEST_EXE_URL,
     modpackVersion: '1.1',
     modpackDriveId: DEFAULT_GDRIVE_FILE_ID,
     forgeVersion: DEFAULT_FORGE_VERSION
   };
-  const remote = fetchJsonWithCurl(MANIFEST_URL, 6);
+  const remote = await fetchJsonAsync(`${MANIFEST_URL}?t=${Date.now()}`, 6);
   if (!remote || typeof remote !== 'object') return fallback;
   return {
+    launcherVersion: String(remote.launcherVersion || fallback.launcherVersion),
+    launcherUrl: String(remote.launcherUrl || fallback.launcherUrl),
     modpackVersion: String(remote.modpackVersion || fallback.modpackVersion),
     modpackDriveId: String(remote.modpackDriveId || fallback.modpackDriveId),
     forgeVersion: String(remote.forgeVersion || fallback.forgeVersion)
   };
 }
 
-function checkForLauncherUpdate() {
-  const release = fetchJsonWithCurl(GITHUB_RELEASES_API, 8);
+async function checkForLauncherUpdate() {
+  const currentVersion = app.getVersion();
+
+  // 1. Основной, самый простой и быстрый способ: manifest.json в main-ветке (без лимитов GitHub API)
+  const manifest = await fetchRemoteManifest();
+  const manifestVerMatch = String(manifest.launcherVersion || '').match(/(\d+(?:\.\d+)+)/);
+  if (manifestVerMatch && isNewerVersion(manifestVerMatch[1], currentVersion)) {
+    mainWindow?.webContents.send('update-available', {
+      version: manifestVerMatch[1],
+      downloadUrl: manifest.launcherUrl || LATEST_EXE_URL,
+      size: 0,
+      pageUrl: 'https://github.com/Stoshka115/Order-Launcher/releases/latest',
+      isPortable: Boolean(process.env.PORTABLE_EXECUTABLE_FILE)
+    });
+    return;
+  }
+
+  // 2. Запасной способ: проверяем последний релиз через GitHub API
+  const release = await fetchJsonAsync(GITHUB_RELEASES_API, 8);
   if (!release || !release.tag_name || !Array.isArray(release.assets)) return;
 
   const match =
@@ -251,7 +278,6 @@ function checkForLauncherUpdate() {
   if (!match) return;
   const remoteVersion = match[1];
 
-  const currentVersion = app.getVersion();
   if (!isNewerVersion(remoteVersion, currentVersion)) return;
 
   const exeAsset = release.assets.find((a) => String(a.name).toLowerCase().endsWith('.exe'));
@@ -469,8 +495,9 @@ ipcMain.handle('install-launcher-update', async (_, { downloadUrl, size, pageUrl
       });
     });
 
+    const expectedSize = size || getRemoteContentLength(downloadUrl);
     const statSize = fs.statSync(updatePath).size;
-    if (statSize < 10 * 1024 * 1024 || (size > 0 && statSize !== size)) {
+    if (statSize < 10 * 1024 * 1024 || (expectedSize > 0 && statSize !== expectedSize)) {
       try { fs.unlinkSync(updatePath); } catch {}
       throw new Error('Файл обновления скачался не полностью');
     }
@@ -484,11 +511,18 @@ ipcMain.handle('install-launcher-update', async (_, { downloadUrl, size, pageUrl
       `$src = '${esc(updatePath)}'`,
       `$dst = '${esc(portableExe)}'`,
       `try { Wait-Process -Id $pidToWait -Timeout 15 -ErrorAction SilentlyContinue } catch {}`,
-      `Start-Sleep -Milliseconds 700`,
-      `for ($i = 0; $i -lt 15; $i++) {`,
-      `  try { Move-Item -LiteralPath $src -Destination $dst -Force; break } catch { Start-Sleep -Milliseconds 500 }`,
+      `Start-Sleep -Milliseconds 1200`,
+      `$moved = $false`,
+      `for ($i = 0; $i -lt 25; $i++) {`,
+      `  try {`,
+      `    Move-Item -LiteralPath $src -Destination $dst -Force`,
+      `    $moved = $true`,
+      `    break`,
+      `  } catch { Start-Sleep -Milliseconds 500 }`,
       `}`,
-      `Start-Process -FilePath $dst`,
+      `if ($moved -and (Test-Path -LiteralPath $dst)) {`,
+      `  Start-Process -FilePath $dst`,
+      `}`,
       `Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue`
     ].join('\r\n');
     fs.writeFileSync(psPath, psScript, 'utf-8');
@@ -613,7 +647,7 @@ ipcMain.handle('launch-game', async (_, { username, ram, gameDir }) => {
 
     // 0. Проверяем манифест обновлений модов на GitHub
     sendStatus('Проверка списка модов...', 2);
-    const manifest = fetchRemoteManifest();
+    const manifest = await fetchRemoteManifest();
     const forgeVersion = manifest.forgeVersion;
     const forgeUrl = `https://maven.minecraftforge.net/net/minecraftforge/forge/${forgeVersion}/forge-${forgeVersion}-installer.jar`;
 
