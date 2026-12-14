@@ -1,13 +1,15 @@
-const { app, BrowserWindow, ipcMain, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
 const { spawn, execFileSync } = require('child_process');
 const { Client, Authenticator } = require('minecraft-launcher-core');
 const AdmZip = require('adm-zip');
 
-const GDRIVE_FILE_ID = '13emIc6QbW-LDZwd7UfRrE8qErACfoJdG';
-const FORGE_VERSION = '1.20.1-47.4.28';
-const FORGE_URL = `https://maven.minecraftforge.net/net/minecraftforge/forge/${FORGE_VERSION}/forge-${FORGE_VERSION}-installer.jar`;
+const DEFAULT_GDRIVE_FILE_ID = '13emIc6QbW-LDZwd7UfRrE8qErACfoJdG';
+const DEFAULT_FORGE_VERSION = '1.20.1-47.4.28';
+const MANIFEST_URL = 'https://raw.githubusercontent.com/Stoshka115/Order-Launcher/main/manifest.json';
+const GITHUB_RELEASES_API = 'https://api.github.com/repos/Stoshka115/Order-Launcher/releases/latest';
 const CUSTOM_SKIN_LOADER_URL = 'https://cdn.modrinth.com/data/idMHQ4n2/versions/yyYvYfZI/CustomSkinLoader_Universal-15.1.jar';
 const CUSTOM_SKIN_LOADER_JAR = 'CustomSkinLoader_Universal-15.1.jar';
 const JAVA17_URL = 'https://api.adoptium.net/v3/binary/latest/17/ga/windows/x64/jre/hotspot/normal/eclipse';
@@ -16,6 +18,7 @@ const DEFAULT_GAME_DIR = path.join(app.getPath('appData'), '.order-launcher');
 const CONFIG_PATH = path.join(app.getPath('userData'), 'launcher-config.json');
 
 let mainWindow;
+let splashWindow;
 
 function ensureDir(dir) {
   if (!fs.existsSync(dir)) {
@@ -29,7 +32,10 @@ function loadConfig() {
     username: 'Player',
     ram: 4096,
     gameDir: DEFAULT_GAME_DIR,
-    dirChosen: false
+    dirChosen: false,
+    bgMode: 'slideshow',
+    customBgImage: '',
+    customBgColor: '#0f172a'
   };
   if (fs.existsSync(CONFIG_PATH)) {
     try {
@@ -189,12 +195,84 @@ async function ensureJava17(gameDir, sendStatus) {
   return localJavaExe;
 }
 
-async function downloadModpack(gameDir, sendStatus) {
+function fetchJsonWithCurl(url, timeoutSec = 8) {
+  try {
+    const out = execFileSync(
+      'curl.exe',
+      ['-sL', '--max-time', String(timeoutSec), '-H', 'User-Agent: Order-Launcher', url],
+      { encoding: 'utf-8', timeout: (timeoutSec + 2) * 1000, windowsHide: true }
+    );
+    return JSON.parse(out);
+  } catch {
+    return null;
+  }
+}
+
+function isNewerVersion(remoteVer, localVer) {
+  const parse = (v) =>
+    String(v || '')
+      .replace(/^v/i, '')
+      .split('.')
+      .map((n) => parseInt(n, 10) || 0);
+  const r = parse(remoteVer);
+  const l = parse(localVer);
+  const len = Math.max(r.length, l.length, 3);
+  for (let i = 0; i < len; i++) {
+    const rv = r[i] || 0;
+    const lv = l[i] || 0;
+    if (rv > lv) return true;
+    if (rv < lv) return false;
+  }
+  return false;
+}
+
+function fetchRemoteManifest() {
+  const fallback = {
+    modpackVersion: '1.1',
+    modpackDriveId: DEFAULT_GDRIVE_FILE_ID,
+    forgeVersion: DEFAULT_FORGE_VERSION
+  };
+  const remote = fetchJsonWithCurl(MANIFEST_URL, 6);
+  if (!remote || typeof remote !== 'object') return fallback;
+  return {
+    modpackVersion: String(remote.modpackVersion || fallback.modpackVersion),
+    modpackDriveId: String(remote.modpackDriveId || fallback.modpackDriveId),
+    forgeVersion: String(remote.forgeVersion || fallback.forgeVersion)
+  };
+}
+
+function checkForLauncherUpdate() {
+  const release = fetchJsonWithCurl(GITHUB_RELEASES_API, 8);
+  if (!release || !release.tag_name || !Array.isArray(release.assets)) return;
+
+  const remoteVersion = String(release.tag_name).replace(/^v/i, '').trim();
+  if (!/^\d+(\.\d+)+$/.test(remoteVersion)) return;
+
+  const currentVersion = app.getVersion();
+  if (!isNewerVersion(remoteVersion, currentVersion)) return;
+
+  const exeAsset = release.assets.find((a) => String(a.name).toLowerCase().endsWith('.exe'));
+  if (!exeAsset || !exeAsset.browser_download_url) return;
+
+  mainWindow?.webContents.send('update-available', {
+    version: remoteVersion,
+    downloadUrl: exeAsset.browser_download_url,
+    size: exeAsset.size || 0,
+    pageUrl: release.html_url || 'https://github.com/Stoshka115/Order-Launcher/releases/latest',
+    isPortable: Boolean(process.env.PORTABLE_EXECUTABLE_FILE)
+  });
+}
+
+async function downloadModpack(gameDir, modpackDriveId, modpackVersion, sendStatus) {
   const modsDir = path.join(gameDir, 'mods');
   const markerFile = path.join(gameDir, '.modpack-installed');
 
-  const installedId = fs.existsSync(markerFile) ? fs.readFileSync(markerFile, 'utf-8').trim() : '';
-  if (installedId === GDRIVE_FILE_ID && fs.existsSync(modsDir) && fs.readdirSync(modsDir).length > 0) {
+  const installedMarker = fs.existsSync(markerFile) ? fs.readFileSync(markerFile, 'utf-8').trim() : '';
+  const isUpToDate =
+    installedMarker === modpackVersion ||
+    (modpackVersion === '1.1' && installedMarker === modpackDriveId);
+
+  if (isUpToDate && fs.existsSync(modsDir) && fs.readdirSync(modsDir).length > 0) {
     sendStatus('Сборка модов уже установлена', 100);
     return;
   }
@@ -205,7 +283,7 @@ async function downloadModpack(gameDir, sendStatus) {
   }
   ensureDir(modsDir);
   const zipPath = path.join(gameDir, 'modpack.zip');
-  const gdriveUrl = `https://drive.usercontent.google.com/download?id=${GDRIVE_FILE_ID}&export=download&confirm=t`;
+  const gdriveUrl = `https://drive.usercontent.google.com/download?id=${modpackDriveId}&export=download&confirm=t`;
 
   sendStatus('Подключение к Google Drive...', 0);
   await downloadWithCurl(gdriveUrl, zipPath, (pct, downloaded, total) => {
@@ -236,7 +314,7 @@ async function downloadModpack(gameDir, sendStatus) {
   }
 
   try { fs.unlinkSync(zipPath); } catch {}
-  fs.writeFileSync(markerFile, GDRIVE_FILE_ID, 'utf-8');
+  fs.writeFileSync(markerFile, modpackVersion, 'utf-8');
   sendStatus('Сборка модов готова!', 100);
 }
 
@@ -292,14 +370,35 @@ async function setupElyBySkins(gameDir, sendStatus) {
 
 function createWindow() {
   app.setAppUserModelId('com.orderlauncher.app');
-  mainWindow = new BrowserWindow({
-    width: 460,
-    height: 580,
-    resizable: false,
+  const iconPath = path.join(__dirname, 'assets', 'icon.png');
+
+  splashWindow = new BrowserWindow({
+    width: 440,
+    height: 270,
     frame: false,
+    resizable: false,
+    center: true,
+    alwaysOnTop: true,
+    backgroundColor: '#0f1117',
+    icon: iconPath,
+    webPreferences: {
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+  splashWindow.loadFile('splash.html');
+
+  mainWindow = new BrowserWindow({
+    width: 1330,
+    height: 865,
+    minWidth: 1100,
+    minHeight: 720,
+    resizable: true,
+    frame: false,
+    show: false,
     transparent: false,
     backgroundColor: '#0f1117',
-    icon: path.join(__dirname, 'assets', 'icon.png'),
+    icon: iconPath,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -308,6 +407,26 @@ function createWindow() {
   });
 
   mainWindow.loadFile('index.html');
+
+  mainWindow.on('maximize', () => mainWindow?.webContents.send('window-maximized', true));
+  mainWindow.on('unmaximize', () => mainWindow?.webContents.send('window-maximized', false));
+
+  const startedAt = Date.now();
+  mainWindow.once('ready-to-show', () => {
+    const elapsed = Date.now() - startedAt;
+    const minSplashMs = 1800;
+    const delay = Math.max(0, minSplashMs - elapsed);
+    setTimeout(() => {
+      if (splashWindow && !splashWindow.isDestroyed()) {
+        splashWindow.close();
+        splashWindow = null;
+      }
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.show();
+        setTimeout(() => checkForLauncherUpdate(), 2000);
+      }
+    }, delay);
+  });
 }
 
 app.whenReady().then(() => {
@@ -326,6 +445,65 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });
 
+ipcMain.handle('get-app-version', () => app.getVersion());
+
+ipcMain.handle('install-launcher-update', async (_, { downloadUrl, size, pageUrl }) => {
+  const portableExe = process.env.PORTABLE_EXECUTABLE_FILE;
+  if (!portableExe) {
+    if (pageUrl) shell.openExternal(pageUrl);
+    return { ok: true, openedBrowser: true };
+  }
+
+  const updatePath = `${portableExe}.update`;
+  try {
+    mainWindow?.webContents.send('launch-status', { text: 'Скачивание обновления лаунчера...', progress: 0 });
+    await downloadWithCurl(downloadUrl, updatePath, (pct, downloaded, total) => {
+      const mb = (downloaded / (1024 * 1024)).toFixed(1);
+      const totalMb = (total || size) > 0 ? ` / ${(((total || size)) / (1024 * 1024)).toFixed(1)} MB` : '';
+      mainWindow?.webContents.send('launch-status', {
+        text: pct !== null ? `Обновление лаунчера: ${pct}% (${mb}${totalMb})` : `Обновление лаунчера: ${mb} MB`,
+        progress: pct !== null ? pct : 50
+      });
+    });
+
+    const statSize = fs.statSync(updatePath).size;
+    if (statSize < 10 * 1024 * 1024 || (size > 0 && statSize !== size)) {
+      try { fs.unlinkSync(updatePath); } catch {}
+      throw new Error('Файл обновления скачался не полностью');
+    }
+
+    mainWindow?.webContents.send('launch-status', { text: 'Перезапуск лаунчера...', progress: 100 });
+
+    const psPath = path.join(os.tmpdir(), 'ol-self-update.ps1');
+    const esc = (s) => s.replace(/'/g, "''");
+    const psScript = [
+      `$pidToWait = ${process.pid}`,
+      `$src = '${esc(updatePath)}'`,
+      `$dst = '${esc(portableExe)}'`,
+      `try { Wait-Process -Id $pidToWait -Timeout 15 -ErrorAction SilentlyContinue } catch {}`,
+      `Start-Sleep -Milliseconds 700`,
+      `for ($i = 0; $i -lt 15; $i++) {`,
+      `  try { Move-Item -LiteralPath $src -Destination $dst -Force; break } catch { Start-Sleep -Milliseconds 500 }`,
+      `}`,
+      `Start-Process -FilePath $dst`,
+      `Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue`
+    ].join('\r\n');
+    fs.writeFileSync(psPath, psScript, 'utf-8');
+
+    const child = spawn(
+      'powershell.exe',
+      ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', psPath],
+      { detached: true, windowsHide: true, stdio: 'ignore' }
+    );
+    child.unref();
+    app.quit();
+    return { ok: true };
+  } catch (err) {
+    mainWindow?.webContents.send('launch-status', { text: `Ошибка обновления: ${err.message}`, progress: 0 });
+    return { ok: false, error: err.message };
+  }
+});
+
 ipcMain.handle('get-config', () => loadConfig());
 ipcMain.handle('save-config', (_, config) => {
   saveConfig(config);
@@ -342,7 +520,51 @@ ipcMain.handle('select-directory', async (_, defaultPath) => {
   return result.filePaths[0];
 });
 
+ipcMain.handle('select-bg-image', async () => {
+  const result = await dialog.showOpenDialog(mainWindow, {
+    title: 'Выберите картинку или GIF для заднего фона',
+    properties: ['openFile'],
+    filters: [
+      { name: 'Изображения', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif'] }
+    ]
+  });
+  if (result.canceled || !result.filePaths.length) return null;
+  return result.filePaths[0];
+});
+
+ipcMain.on('open-external', (_, url) => {
+  if (typeof url === 'string' && /^https?:\/\//i.test(url)) {
+    shell.openExternal(url);
+  }
+});
+
+ipcMain.handle('open-game-folder', (_, dir) => {
+  const target = dir || DEFAULT_GAME_DIR;
+  ensureDir(target);
+  shell.openPath(target);
+  return true;
+});
+
+ipcMain.handle('get-bg-images', () => {
+  const imagesDir = path.join(__dirname, 'assets', 'images');
+  if (!fs.existsSync(imagesDir)) return [];
+  const exts = new Set(['.png', '.jpg', '.jpeg', '.webp']);
+  return fs
+    .readdirSync(imagesDir)
+    .filter((file) => exts.has(path.extname(file).toLowerCase()))
+    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+    .map((file) => `assets/images/${file}`);
+});
+
 ipcMain.on('window-minimize', () => mainWindow?.minimize());
+ipcMain.on('window-toggle-maximize', () => {
+  if (!mainWindow) return;
+  if (mainWindow.isMaximized()) {
+    mainWindow.unmaximize();
+  } else {
+    mainWindow.maximize();
+  }
+});
 ipcMain.on('window-close', () => mainWindow?.close());
 
 ipcMain.handle('launch-game', async (_, { username, ram, gameDir }) => {
@@ -386,8 +608,14 @@ ipcMain.handle('launch-game', async (_, { username, ram, gameDir }) => {
     ensureServersDat(targetDir);
     saveConfig({ username, ram, gameDir: targetDir, dirChosen: true });
 
+    // 0. Проверяем манифест обновлений модов на GitHub
+    sendStatus('Проверка списка модов...', 2);
+    const manifest = fetchRemoteManifest();
+    const forgeVersion = manifest.forgeVersion;
+    const forgeUrl = `https://maven.minecraftforge.net/net/minecraftforge/forge/${forgeVersion}/forge-${forgeVersion}-installer.jar`;
+
     // 1. Скачиваем сборку модов
-    await downloadModpack(targetDir, sendStatus);
+    await downloadModpack(targetDir, manifest.modpackDriveId, manifest.modpackVersion, sendStatus);
 
     // 1.5 Добавляем обязательный мод SimpleLogin отдельно в mods
     ensureBundledMods(targetDir);
@@ -396,21 +624,21 @@ ipcMain.handle('launch-game', async (_, { username, ram, gameDir }) => {
     await setupElyBySkins(targetDir, sendStatus);
 
     // 3. Скачиваем Forge 1.20.1 installer
-    const forgeInstallerPath = path.join(targetDir, `forge-${FORGE_VERSION}-installer.jar`);
+    const forgeInstallerPath = path.join(targetDir, `forge-${forgeVersion}-installer.jar`);
     if (!fs.existsSync(forgeInstallerPath)) {
-      sendStatus('Загрузка Forge 1.20.1...', 10);
-      await downloadWithCurl(FORGE_URL, forgeInstallerPath, (pct) => {
-        if (pct !== null) sendStatus(`Загрузка Forge 1.20.1: ${pct}%`, pct);
+      sendStatus(`Загрузка Forge ${forgeVersion}...`, 10);
+      await downloadWithCurl(forgeUrl, forgeInstallerPath, (pct) => {
+        if (pct !== null) sendStatus(`Загрузка Forge ${forgeVersion}: ${pct}%`, pct);
       });
     }
 
-    // Сбрасываем кэш Forge в MCLC, если там осталась старая версия (например 47.3.0)
+    // Сбрасываем кэш Forge в MCLC, если там осталась старая версия
     const forgeCacheDir = path.join(targetDir, 'forge', '1.20.1');
     const forgeCacheJson = path.join(forgeCacheDir, 'version.json');
     if (fs.existsSync(forgeCacheJson)) {
       try {
         const cached = fs.readFileSync(forgeCacheJson, 'utf-8');
-        const expectedForgeNum = FORGE_VERSION.split('-')[1];
+        const expectedForgeNum = forgeVersion.split('-')[1];
         if (!cached.includes(expectedForgeNum)) {
           sendStatus(`Обновление кэша Forge до ${expectedForgeNum}...`, 25);
           fs.rmSync(forgeCacheDir, { recursive: true, force: true });

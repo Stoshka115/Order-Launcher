@@ -10,60 +10,140 @@
   <div class="titlebar">
     <div class="titlebar-drag">
       <span class="titlebar-logo">OL</span>
-      <span class="titlebar-title">Order Launcher</span>
+      <span class="titlebar-title">Order Launcher <span id="app-version" class="app-version"></span></span>
     </div>
     <div class="titlebar-controls">
       <button id="min-btn" class="win-btn" title="Свернуть">—</button>
+      <button id="max-btn" class="win-btn" title="На весь экран / Оконный режим">□</button>
       <button id="close-btn" class="win-btn close" title="Закрыть">✕</button>
     </div>
   </div>
 
-  <main class="container">
-    <div class="header-card">
-      <h1>Minecraft 1.20.1</h1>
-      <div class="badges">
-        <span class="badge forge">Forge 47.4.28</span>
-        <span class="badge ely">Скины Ely.by</span>
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="header-card">
+        <h1>Minecraft 1.20.1</h1>
+        <div class="badges">
+          <span class="badge forge">Forge 47.4.28</span>
+          <button id="ely-btn" class="badge ely ely-link" type="button" title="Открыть сайт Ely.by для регистрации и загрузки скина">
+            Скины Ely.by
+          </button>
+        </div>
       </div>
-    </div>
 
-    <div class="form-group">
-      <label for="username">Никнейм (для скина используйте ник с Ely.by)</label>
-      <input type="text" id="username" placeholder="Введите ник..." maxlength="16" />
-    </div>
-
-    <div class="form-group">
-      <label for="game-dir">Папка установки игры</label>
-      <div class="dir-row">
-        <input type="text" id="game-dir" readonly />
-        <button id="browse-btn" class="browse-btn" type="button">Обзор...</button>
+      <div class="video-box">
+        <video id="sidebar-video" src="assets/loading.mp4" autoplay loop muted playsinline></video>
+        <div class="video-overlay">
+          <span id="video-badge" class="video-badge">
+            <span class="video-dot"></span>
+            <span id="video-label">Лаунчер готов</span>
+          </span>
+          <button id="mute-btn" class="mute-btn" type="button" title="Включить / выключить звук">🔇</button>
+        </div>
       </div>
-    </div>
 
-    <div class="form-group">
-      <div class="ram-header">
-        <label for="ram-slider">Оперативная память (RAM)</label>
-        <span id="ram-value" class="ram-val">4096 МБ (4.0 ГБ)</span>
-      </div>
-      <input type="range" id="ram-slider" min="2048" max="16384" step="512" value="4096" />
-      <div class="ram-ticks">
-        <span>2 ГБ</span>
-        <span>8 ГБ</span>
-        <span>16 ГБ</span>
-      </div>
-    </div>
+      <div class="controls-block">
+        <div class="form-group">
+          <label for="username">Никнейм (для скина используйте ник с Ely.by)</label>
+          <input type="text" id="username" placeholder="Введите ник..." maxlength="16" />
+        </div>
 
-    <div class="status-area">
-      <div class="progress-track">
-        <div id="progress-fill" class="progress-fill"></div>
-      </div>
-      <p id="status-text" class="status-text">Готов к запуску</p>
-    </div>
+        <div class="form-group">
+          <label for="game-dir">Папка установки игры</label>
+          <div class="dir-row">
+            <input type="text" id="game-dir" readonly />
+            <button id="browse-btn" class="browse-btn" type="button">Обзор...</button>
+          </div>
+        </div>
 
-    <button id="play-btn" class="play-btn" title="Войти в игру">
-      <img src="assets/play-btn.png" alt="Войти в игру" class="play-btn-img" />
-    </button>
-  </main>
+        <div class="form-group">
+          <div class="ram-header">
+            <label for="ram-slider">Оперативная память (RAM)</label>
+            <span id="ram-value" class="ram-val">4096 МБ (4.0 ГБ)</span>
+          </div>
+          <input type="range" id="ram-slider" min="2048" max="16384" step="512" value="4096" />
+          <div class="ram-ticks">
+            <span>2 ГБ</span>
+            <span>8 ГБ</span>
+            <span>16 ГБ</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="launch-block">
+        <div id="update-banner" class="update-banner hidden">
+          <span id="update-text" class="update-text">Доступно обновление</span>
+          <button id="update-btn" class="update-btn" type="button">Обновить</button>
+        </div>
+
+        <div class="status-area">
+          <div class="progress-track">
+            <div id="progress-fill" class="progress-fill"></div>
+          </div>
+          <p id="status-text" class="status-text">Готов к запуску</p>
+        </div>
+
+        <button id="play-btn" class="play-btn" title="Войти в игру">
+          <img src="assets/play-btn.png" alt="Войти в игру" class="play-btn-img" />
+        </button>
+      </div>
+    </aside>
+
+    <section class="hero">
+      <div id="bg-slide-a" class="bg-slide active"></div>
+      <div id="bg-slide-b" class="bg-slide"></div>
+      <div class="hero-overlay"></div>
+
+      <nav class="social-bar" aria-label="Ссылки сообщества">
+        <button class="social-btn tg" data-url="https://t.me/cowboy_diary" title="Telegram">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9.78 18.65l.28-4.23 7.68-6.92c.34-.31-.07-.46-.52-.19L7.74 13.3 3.64 12c-.88-.25-.89-.86.2-1.3l15.97-6.16c.73-.33 1.43.18 1.15 1.3l-2.72 12.81c-.19.91-.74 1.13-1.5.71L12.6 16.3l-1.99 1.93c-.23.23-.42.42-.83.42z"/></svg>
+          <span>TG</span>
+        </button>
+
+        <button class="social-btn yt" data-url="https://www.youtube.com/@NexOrderOfficial" title="YouTube">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.6 12 3.6 12 3.6s-7.5 0-9.4.5A3 3 0 0 0 .5 6.2 31.4 31.4 0 0 0 0 12a31.4 31.4 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1c1.9.5 9.4.5 9.4.5s7.5 0 9.4-.5a3 3 0 0 0 2.1-2.1A31.4 31.4 0 0 0 24 12a31.4 31.4 0 0 0-.5-5.8zM9.6 15.6V8.4l6.3 3.6-6.3 3.6z"/></svg>
+          <span>YT</span>
+        </button>
+
+        <button class="social-btn dc" data-url="https://discord.gg/NnZ7R2rYa" title="Discord">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M20.3 4.4A19.7 19.7 0 0 0 15.4 3a13.7 13.7 0 0 0-.6 1.3 18.2 18.2 0 0 0-5.6 0A13.7 13.7 0 0 0 8.6 3a19.7 19.7 0 0 0-4.9 1.4C.6 9.1-.2 13.7.2 18.2A19.9 19.9 0 0 0 6.3 21c.5-.7.9-1.4 1.3-2.2-.7-.3-1.4-.6-2-1 .2-.1.3-.3.5-.4 3.9 1.8 8.1 1.8 11.9 0 .2.1.3.3.5.4-.6.4-1.3.7-2 1 .4.8.8 1.5 1.3 2.2a19.8 19.8 0 0 0 6.1-2.8c.5-5.2-.8-9.7-3.6-13.8zM8.5 15.4c-1.2 0-2.2-1.1-2.2-2.4s1-2.4 2.2-2.4 2.2 1.1 2.2 2.4-1 2.4-2.2 2.4zm7 0c-1.2 0-2.2-1.1-2.2-2.4s1-2.4 2.2-2.4 2.2 1.1 2.2 2.4-1 2.4-2.2 2.4z"/></svg>
+          <span>DC</span>
+        </button>
+
+        <button class="social-btn tw" data-url="https://www.twitch.tv/nexorder2033" title="Twitch">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4.3 2L2 6.3v14.3h5.1V23h2.9l2.4-2.4h3.9l5.7-5.7V2H4.3zm15.7 12l-3.4 3.4h-5.1L8.9 20v-2.6H4.6V4h15.4v10zm-4.6-6.3v4.9h-1.7V7.7h1.7zm-4.6 0v4.9H9.1V7.7h1.7z"/></svg>
+          <span>TW</span>
+        </button>
+      </nav>
+
+      <div id="theme-popover" class="theme-popover hidden" role="dialog" aria-label="Настройка заднего фона">
+        <div class="theme-title">Тема заднего фона</div>
+        <button id="theme-slideshow-btn" class="theme-option-btn" type="button">Слайдшоу (скриншоты)</button>
+        <button id="theme-image-btn" class="theme-option-btn" type="button">Своя картинка / GIF...</button>
+        <div class="theme-colors-row">
+          <button class="color-swatch" data-color="#0f172a" style="background: #0f172a;" title="Ночной синий"></button>
+          <button class="color-swatch" data-color="linear-gradient(135deg, #1a0b1c 0%, #450a1a 50%, #0f1117 100%)" style="background: linear-gradient(135deg, #2a0a18, #7f1d1d);" title="Тёмный гранат"></button>
+          <button class="color-swatch" data-color="linear-gradient(135deg, #06281e 0%, #0f172a 100%)" style="background: linear-gradient(135deg, #064e3b, #0f172a);" title="Изумруд"></button>
+          <button class="color-swatch" data-color="linear-gradient(135deg, #1e1b4b 0%, #090d16 100%)" style="background: linear-gradient(135deg, #312e81, #090d16);" title="Индиго"></button>
+          <label class="color-picker-wrap" title="Свой цвет">
+            <input type="color" id="bg-color-picker" value="#0f172a" />
+            <span>+</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="bottom-actions">
+        <button id="theme-btn" class="gear-btn" type="button" title="Выбор темы заднего плана">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19.14 12.94c.04-.31.06-.63.06-.94s-.02-.63-.06-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96a7.03 7.03 0 0 0-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84a.48.48 0 0 0-.48.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.74 8.87a.48.48 0 0 0 .12.61l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.26.41.48.41h3.84c.24 0 .44-.17.48-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.49.49 0 0 0-.12-.61l-2.01-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z"/></svg>
+        </button>
+
+        <button id="open-folder-btn" class="folder-btn" type="button" title="Открыть папку игры">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M10 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/></svg>
+          <span>Папка</span>
+        </button>
+      </div>
+    </section>
+  </div>
 
   <script src="renderer.js"></script>
 </body>
