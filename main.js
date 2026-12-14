@@ -245,8 +245,11 @@ function checkForLauncherUpdate() {
   const release = fetchJsonWithCurl(GITHUB_RELEASES_API, 8);
   if (!release || !release.tag_name || !Array.isArray(release.assets)) return;
 
-  const remoteVersion = String(release.tag_name).replace(/^v/i, '').trim();
-  if (!/^\d+(\.\d+)+$/.test(remoteVersion)) return;
+  const match =
+    String(release.tag_name).match(/(\d+(?:\.\d+)+)/) ||
+    String(release.name || '').match(/(\d+(?:\.\d+)+)/);
+  if (!match) return;
+  const remoteVersion = match[1];
 
   const currentVersion = app.getVersion();
   if (!isNewerVersion(remoteVersion, currentVersion)) return;
