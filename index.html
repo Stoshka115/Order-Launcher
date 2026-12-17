@@ -116,24 +116,28 @@
         </button>
       </nav>
 
-      <div id="theme-popover" class="theme-popover hidden" role="dialog" aria-label="Настройка заднего фона">
-        <div class="theme-title">Тема заднего фона</div>
+      <div id="theme-popover" class="theme-popover hidden" role="dialog" aria-label="Настройка оформления">
+        <div class="theme-title">Задний фон (картинка / GIF)</div>
         <button id="theme-slideshow-btn" class="theme-option-btn" type="button">Слайдшоу (скриншоты)</button>
         <button id="theme-image-btn" class="theme-option-btn" type="button">Своя картинка / GIF...</button>
+
+        <div class="theme-divider"></div>
+        <div class="theme-title">Цвет всей панели</div>
         <div class="theme-colors-row">
-          <button class="color-swatch" data-color="#0f172a" style="background: #0f172a;" title="Ночной синий"></button>
-          <button class="color-swatch" data-color="linear-gradient(135deg, #1a0b1c 0%, #450a1a 50%, #0f1117 100%)" style="background: linear-gradient(135deg, #2a0a18, #7f1d1d);" title="Тёмный гранат"></button>
-          <button class="color-swatch" data-color="linear-gradient(135deg, #06281e 0%, #0f172a 100%)" style="background: linear-gradient(135deg, #064e3b, #0f172a);" title="Изумруд"></button>
-          <button class="color-swatch" data-color="linear-gradient(135deg, #1e1b4b 0%, #090d16 100%)" style="background: linear-gradient(135deg, #312e81, #090d16);" title="Индиго"></button>
-          <label class="color-picker-wrap" title="Свой цвет">
-            <input type="color" id="bg-color-picker" value="#0f172a" />
+          <button class="color-swatch" data-preset="default" style="background: #0f1117;" title="Стандартный тёмный"></button>
+          <button class="color-swatch" data-preset="navy" style="background: #0f1c36;" title="Ночной синий"></button>
+          <button class="color-swatch" data-preset="crimson" style="background: #3b0d19;" title="Тёмный гранат"></button>
+          <button class="color-swatch" data-preset="emerald" style="background: #082e24;" title="Изумруд"></button>
+          <button class="color-swatch" data-preset="indigo" style="background: #1e1b4b;" title="Индиго"></button>
+          <label class="color-picker-wrap" title="Любой свой цвет панели">
+            <input type="color" id="bg-color-picker" value="#0f1117" />
             <span>+</span>
           </label>
         </div>
       </div>
 
       <div class="bottom-actions">
-        <button id="theme-btn" class="gear-btn" type="button" title="Выбор темы заднего плана">
+        <button id="theme-btn" class="gear-btn" type="button" title="Оформление: фон и цвет панели">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19.14 12.94c.04-.31.06-.63.06-.94s-.02-.63-.06-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96a7.03 7.03 0 0 0-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84a.48.48 0 0 0-.48.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.74 8.87a.48.48 0 0 0 .12.61l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.26.41.48.41h3.84c.24 0 .44-.17.48-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.49.49 0 0 0-.12-.61l-2.01-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z"/></svg>
         </button>
 

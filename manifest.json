@@ -1,7 +1,27 @@
 {
-  "launcherVersion": "1.2.1",
+  "launcherVersion": "1.2.2",
   "launcherUrl": "https://github.com/Stoshka115/Order-Launcher/releases/latest/download/Order.Launcher.exe",
-  "modpackVersion": "1.1",
+  "modpackVersion": "1.2",
   "modpackDriveId": "13emIc6QbW-LDZwd7UfRrE8qErACfoJdG",
-  "forgeVersion": "1.20.1-47.4.28"
+  "forgeVersion": "1.20.1-47.4.28",
+  "extraMods": [
+    {
+      "name": "SimpleLogin-1.20.1-1.0.2-all.jar",
+      "url": "https://raw.githubusercontent.com/Stoshka115/Order-Launcher/main/assets/mods/SimpleLogin-1.20.1-1.0.2-all.jar"
+    },
+    {
+      "name": "alternate_current-mc1.20-1.7.0.jar",
+      "url": "https://raw.githubusercontent.com/Stoshka115/Order-Launcher/main/assets/mods/alternate_current-mc1.20-1.7.0.jar"
+    },
+    {
+      "name": "c2meF-0.2.0%2Balpha.12-all.jar",
+      "fileName": "c2meF-0.2.0+alpha.12-all.jar",
+      "url": "https://raw.githubusercontent.com/Stoshka115/Order-Launcher/main/assets/mods/c2meF-0.2.0%2Balpha.12-all.jar"
+    },
+    {
+      "name": "radium-re-reforged-mc1.20.1-0.15.0-git.626588c.jar",
+      "url": "https://raw.githubusercontent.com/Stoshka115/Order-Launcher/main/assets/mods/radium-re-reforged-mc1.20.1-0.15.0-git.626588c.jar"
+    }
+  ],
+  "removeMods": []
 }

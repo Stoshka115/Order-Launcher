@@ -115,6 +115,7 @@ window.launcherAPI.getConfig().then((cfg) => {
     updateRamLabel(cfg.ram);
   }
   applyBackgroundTheme(cfg);
+  applyPanelTheme(cfg);
 });
 
 window.launcherAPI.onDirUpdated((dir) => {
@@ -224,10 +225,10 @@ async function startSlideshow() {
 }
 
 function applyBackgroundTheme(cfg) {
-  const mode = cfg?.bgMode || 'slideshow';
+  const mode = cfg?.bgMode === 'image' && cfg?.customBgImage ? 'image' : 'slideshow';
   updateActiveThemeButtons(mode);
 
-  if (mode === 'image' && cfg.customBgImage) {
+  if (mode === 'image') {
     stopSlideshow();
     slideB.classList.remove('active');
     slideA.style.background = '';
@@ -236,16 +237,132 @@ function applyBackgroundTheme(cfg) {
     return;
   }
 
-  if (mode === 'color' && cfg.customBgColor) {
-    stopSlideshow();
-    slideB.classList.remove('active');
-    slideA.style.backgroundImage = '';
-    slideA.style.background = cfg.customBgColor;
-    slideA.classList.add('active');
+  startSlideshow();
+}
+
+const PANEL_PRESETS = {
+  default: {
+    bg: '#0f1117',
+    surface: '#161b22',
+    input: '#0d1117',
+    border: '#21262d',
+    cardBorder: '#30363d',
+    hover: '#21262d',
+    accent: '#388bfd',
+    accentText: '#58a6ff'
+  },
+  navy: {
+    bg: '#0b1426',
+    surface: '#111e38',
+    input: '#081020',
+    border: '#1c2f54',
+    cardBorder: '#284273',
+    hover: '#1b2e52',
+    accent: '#3b82f6',
+    accentText: '#60a5fa'
+  },
+  crimson: {
+    bg: '#1c0a10',
+    surface: '#2b1019',
+    input: '#14060b',
+    border: '#471a29',
+    cardBorder: '#632439',
+    hover: '#3d1623',
+    accent: '#ef4444',
+    accentText: '#f87171'
+  },
+  emerald: {
+    bg: '#071c16',
+    surface: '#0d2b22',
+    input: '#051410',
+    border: '#154738',
+    cardBorder: '#1f614d',
+    hover: '#123d30',
+    accent: '#10b981',
+    accentText: '#34d399'
+  },
+  indigo: {
+    bg: '#13112c',
+    surface: '#1c1940',
+    input: '#0d0c21',
+    border: '#2d2863',
+    cardBorder: '#3e3885',
+    hover: '#272357',
+    accent: '#8b5cf6',
+    accentText: '#a78bfa'
+  }
+};
+
+function hexToRgb(hex) {
+  const clean = hex.replace('#', '');
+  const num = parseInt(clean.length === 3 ? clean.replace(/(.)/g, '$1$1') : clean, 16);
+  return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
+}
+
+function rgbToHex(r, g, b) {
+  const clamp = (v) => Math.max(0, Math.min(255, Math.round(v)));
+  return '#' + [clamp(r), clamp(g), clamp(b)].map((v) => v.toString(16).padStart(2, '0')).join('');
+}
+
+function mixHex(hexA, hexB, weightB) {
+  const [r1, g1, b1] = hexToRgb(hexA);
+  const [r2, g2, b2] = hexToRgb(hexB);
+  const wA = 1 - weightB;
+  return rgbToHex(r1 * wA + r2 * weightB, g1 * wA + g2 * weightB, b1 * wA + b2 * weightB);
+}
+
+function buildCustomPalette(hex) {
+  const [r, g, b] = hexToRgb(hex);
+  const lum = (0.299 * r + 0.587 * g + 0.114 * b);
+  const isLight = lum > 155;
+  return {
+    bg: hex,
+    surface: isLight ? mixHex(hex, '#000000', 0.08) : mixHex(hex, '#ffffff', 0.06),
+    input: isLight ? mixHex(hex, '#ffffff', 0.35) : mixHex(hex, '#000000', 0.25),
+    border: isLight ? mixHex(hex, '#000000', 0.18) : mixHex(hex, '#ffffff', 0.12),
+    cardBorder: isLight ? mixHex(hex, '#000000', 0.25) : mixHex(hex, '#ffffff', 0.18),
+    hover: isLight ? mixHex(hex, '#000000', 0.14) : mixHex(hex, '#ffffff', 0.14),
+    accent: isLight ? mixHex(hex, '#1d4ed8', 0.55) : mixHex(hex, '#ffffff', 0.45),
+    accentText: isLight ? mixHex(hex, '#1e3a8a', 0.7) : mixHex(hex, '#ffffff', 0.65),
+    textMain: isLight ? '#111827' : '#e6edf3',
+    textMuted: isLight ? '#374151' : '#8b949e',
+    textSubtle: isLight ? '#4b5563' : '#6e7681'
+  };
+}
+
+function applyPanelPalette(palette) {
+  const root = document.documentElement.style;
+  root.setProperty('--panel-bg', palette.bg);
+  root.setProperty('--panel-surface', palette.surface);
+  root.setProperty('--panel-input', palette.input);
+  root.setProperty('--panel-border', palette.border);
+  root.setProperty('--panel-card-border', palette.cardBorder);
+  root.setProperty('--panel-hover', palette.hover);
+  root.setProperty('--panel-accent', palette.accent);
+  root.setProperty('--panel-accent-text', palette.accentText);
+  root.setProperty('--text-main', palette.textMain || '#e6edf3');
+  root.setProperty('--text-muted', palette.textMuted || '#8b949e');
+  root.setProperty('--text-subtle', palette.textSubtle || '#6e7681');
+}
+
+function updateActiveSwatches(presetKey) {
+  document.querySelectorAll('.color-swatch[data-preset]').forEach((el) => {
+    el.classList.toggle('active', el.dataset.preset === presetKey);
+  });
+}
+
+function applyPanelTheme(cfg) {
+  const presetKey = cfg?.panelPreset || 'default';
+  if (presetKey === 'custom' && /^#[0-9a-f]{6}$/i.test(cfg?.panelColor || '')) {
+    applyPanelPalette(buildCustomPalette(cfg.panelColor));
+    bgColorPicker.value = cfg.panelColor;
+    updateActiveSwatches('');
     return;
   }
-
-  startSlideshow();
+  const palette = PANEL_PRESETS[presetKey] || PANEL_PRESETS.default;
+  applyPanelPalette(palette);
+  bgColorPicker.value = palette.bg;
+  updateActiveSwatches(presetKey in PANEL_PRESETS ? presetKey : 'default');
 }
 
 themeBtn.addEventListener('click', (e) => {
@@ -273,17 +390,20 @@ themeImageBtn.addEventListener('click', async () => {
   themePopover.classList.add('hidden');
 });
 
-document.querySelectorAll('.color-swatch[data-color]').forEach((swatch) => {
+document.querySelectorAll('.color-swatch[data-preset]').forEach((swatch) => {
   swatch.addEventListener('click', async () => {
-    const color = swatch.dataset.color;
-    await saveThemeConfig({ bgMode: 'color', customBgColor: color });
-    applyBackgroundTheme({ bgMode: 'color', customBgColor: color });
-    themePopover.classList.add('hidden');
+    const preset = swatch.dataset.preset;
+    await saveThemeConfig({ panelPreset: preset });
+    applyPanelTheme({ panelPreset: preset });
   });
 });
 
-bgColorPicker.addEventListener('input', async (e) => {
+let colorSaveTimer = null;
+bgColorPicker.addEventListener('input', (e) => {
   const color = e.target.value;
-  await saveThemeConfig({ bgMode: 'color', customBgColor: color });
-  applyBackgroundTheme({ bgMode: 'color', customBgColor: color });
+  applyPanelTheme({ panelPreset: 'custom', panelColor: color });
+  clearTimeout(colorSaveTimer);
+  colorSaveTimer = setTimeout(() => {
+    saveThemeConfig({ panelPreset: 'custom', panelColor: color });
+  }, 150);
 });

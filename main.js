@@ -36,7 +36,8 @@ function loadConfig() {
     dirChosen: false,
     bgMode: 'slideshow',
     customBgImage: '',
-    customBgColor: '#0f172a'
+    panelPreset: 'default',
+    panelColor: '#0f1117'
   };
   if (fs.existsSync(CONFIG_PATH)) {
     try {
@@ -130,12 +131,18 @@ function ensureServersDat(gameDir) {
 }
 
 function ensureBundledMods(gameDir) {
-  const src = path.join(__dirname, 'assets', 'mods', 'SimpleLogin-1.20.1-1.0.2-all.jar');
+  const bundledDir = path.join(__dirname, 'assets', 'mods');
+  if (!fs.existsSync(bundledDir)) return;
   const modsDir = path.join(gameDir, 'mods');
-  const dest = path.join(modsDir, 'SimpleLogin-1.20.1-1.0.2-all.jar');
-  if (fs.existsSync(src) && !fs.existsSync(dest)) {
-    ensureDir(modsDir);
-    fs.writeFileSync(dest, fs.readFileSync(src));
+  ensureDir(modsDir);
+
+  for (const file of fs.readdirSync(bundledDir)) {
+    if (!file.toLowerCase().endsWith('.jar')) continue;
+    const src = path.join(bundledDir, file);
+    const dest = path.join(modsDir, file);
+    if (!fs.existsSync(dest)) {
+      fs.writeFileSync(dest, fs.readFileSync(src));
+    }
   }
 }
 
@@ -236,9 +243,11 @@ async function fetchRemoteManifest() {
   const fallback = {
     launcherVersion: app.getVersion(),
     launcherUrl: LATEST_EXE_URL,
-    modpackVersion: '1.1',
+    modpackVersion: '1.2',
     modpackDriveId: DEFAULT_GDRIVE_FILE_ID,
-    forgeVersion: DEFAULT_FORGE_VERSION
+    forgeVersion: DEFAULT_FORGE_VERSION,
+    extraMods: [],
+    removeMods: []
   };
   const remote = await fetchJsonAsync(`${MANIFEST_URL}?t=${Date.now()}`, 6);
   if (!remote || typeof remote !== 'object') return fallback;
@@ -247,7 +256,9 @@ async function fetchRemoteManifest() {
     launcherUrl: String(remote.launcherUrl || fallback.launcherUrl),
     modpackVersion: String(remote.modpackVersion || fallback.modpackVersion),
     modpackDriveId: String(remote.modpackDriveId || fallback.modpackDriveId),
-    forgeVersion: String(remote.forgeVersion || fallback.forgeVersion)
+    forgeVersion: String(remote.forgeVersion || fallback.forgeVersion),
+    extraMods: Array.isArray(remote.extraMods) ? remote.extraMods : [],
+    removeMods: Array.isArray(remote.removeMods) ? remote.removeMods : []
   };
 }
 
@@ -292,21 +303,21 @@ async function checkForLauncherUpdate() {
   });
 }
 
-async function downloadModpack(gameDir, modpackDriveId, modpackVersion, sendStatus) {
+async function downloadModpack(gameDir, modpackDriveId, sendStatus) {
   const modsDir = path.join(gameDir, 'mods');
   const markerFile = path.join(gameDir, '.modpack-installed');
 
   const installedMarker = fs.existsSync(markerFile) ? fs.readFileSync(markerFile, 'utf-8').trim() : '';
-  const isUpToDate =
-    installedMarker === modpackVersion ||
-    (modpackVersion === '1.1' && installedMarker === modpackDriveId);
+  const isSameBaseArchive =
+    installedMarker === modpackDriveId ||
+    (modpackDriveId === DEFAULT_GDRIVE_FILE_ID && installedMarker === '1.1');
 
-  if (isUpToDate && fs.existsSync(modsDir) && fs.readdirSync(modsDir).length > 0) {
-    sendStatus('Сборка модов уже установлена', 100);
+  if (isSameBaseArchive && fs.existsSync(modsDir) && fs.readdirSync(modsDir).length > 0) {
+    sendStatus('Основная сборка модов уже установлена', 100);
     return;
   }
 
-  // Если установлена предыдущая версия сборки — очищаем mods, чтобы не было конфликтов
+  // Если сменился архив сборки — очищаем mods, чтобы не было конфликтов
   if (fs.existsSync(modsDir)) {
     fs.rmSync(modsDir, { recursive: true, force: true });
   }
@@ -343,8 +354,36 @@ async function downloadModpack(gameDir, modpackDriveId, modpackVersion, sendStat
   }
 
   try { fs.unlinkSync(zipPath); } catch {}
-  fs.writeFileSync(markerFile, modpackVersion, 'utf-8');
+  fs.writeFileSync(markerFile, modpackDriveId, 'utf-8');
   sendStatus('Сборка модов готова!', 100);
+}
+
+async function syncExtraMods(gameDir, manifest, sendStatus) {
+  const modsDir = path.join(gameDir, 'mods');
+  ensureDir(modsDir);
+
+  for (const modName of manifest.removeMods || []) {
+    if (!modName) continue;
+    const p = path.join(modsDir, path.basename(String(modName)));
+    if (fs.existsSync(p)) {
+      try { fs.unlinkSync(p); } catch {}
+    }
+  }
+
+  for (const mod of manifest.extraMods || []) {
+    if (!mod || !mod.url) continue;
+    const fileName = path.basename(String(mod.fileName || mod.name || ''));
+    if (!fileName) continue;
+    const dest = path.join(modsDir, fileName);
+    if (!fs.existsSync(dest)) {
+      sendStatus(`Загрузка мода ${fileName}...`, 96);
+      try {
+        await downloadWithCurl(String(mod.url), dest);
+      } catch {
+        // Если недоступен по сети, ensureBundledMods подстрахует для встроенных модов
+      }
+    }
+  }
 }
 
 async function setupElyBySkins(gameDir, sendStatus) {
@@ -651,11 +690,12 @@ ipcMain.handle('launch-game', async (_, { username, ram, gameDir }) => {
     const forgeVersion = manifest.forgeVersion;
     const forgeUrl = `https://maven.minecraftforge.net/net/minecraftforge/forge/${forgeVersion}/forge-${forgeVersion}-installer.jar`;
 
-    // 1. Скачиваем сборку модов
-    await downloadModpack(targetDir, manifest.modpackDriveId, manifest.modpackVersion, sendStatus);
+    // 1. Скачиваем основную сборку модов (перекачивается только если сменился modpackDriveId)
+    await downloadModpack(targetDir, manifest.modpackDriveId, sendStatus);
 
-    // 1.5 Добавляем обязательный мод SimpleLogin отдельно в mods
+    // 1.5 Копируем встроенные моды (SimpleLogin + доп. моды) и синхронизируем extraMods/removeMods из manifest.json
     ensureBundledMods(targetDir);
+    await syncExtraMods(targetDir, manifest, sendStatus);
 
     // 2. Устанавливаем поддержку скинов Ely.by (CustomSkinLoader без регистрации)
     await setupElyBySkins(targetDir, sendStatus);
