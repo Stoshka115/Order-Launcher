@@ -1,7 +1,7 @@
 {
-  "launcherVersion": "1.2.2",
+  "launcherVersion": "1.2.3",
   "launcherUrl": "https://github.com/Stoshka115/Order-Launcher/releases/latest/download/Order.Launcher.exe",
-  "modpackVersion": "1.2",
+  "modpackVersion": "1.3",
   "modpackDriveId": "13emIc6QbW-LDZwd7UfRrE8qErACfoJdG",
   "forgeVersion": "1.20.1-47.4.28",
   "extraMods": [
@@ -14,13 +14,36 @@
       "url": "https://raw.githubusercontent.com/Stoshka115/Order-Launcher/main/assets/mods/alternate_current-mc1.20-1.7.0.jar"
     },
     {
-      "name": "c2meF-0.2.0%2Balpha.12-all.jar",
-      "fileName": "c2meF-0.2.0+alpha.12-all.jar",
+      "name": "c2meF-0.2.0+alpha.12-all.jar",
       "url": "https://raw.githubusercontent.com/Stoshka115/Order-Launcher/main/assets/mods/c2meF-0.2.0%2Balpha.12-all.jar"
     },
     {
       "name": "radium-re-reforged-mc1.20.1-0.15.0-git.626588c.jar",
       "url": "https://raw.githubusercontent.com/Stoshka115/Order-Launcher/main/assets/mods/radium-re-reforged-mc1.20.1-0.15.0-git.626588c.jar"
+    },
+    {
+      "name": "botarium-forge-1.20.1-2.3.4.jar",
+      "url": "https://raw.githubusercontent.com/Stoshka115/Order-Launcher/main/assets/mods/botarium-forge-1.20.1-2.3.4.jar"
+    },
+    {
+      "name": "create-new-age-1.2.0forge-mc1.20.1.jar",
+      "url": "https://raw.githubusercontent.com/Stoshka115/Order-Launcher/main/assets/mods/create-new-age-1.2.0forge-mc1.20.1.jar"
+    },
+    {
+      "name": "createutilities-0.3.21.20.1.jar",
+      "url": "https://raw.githubusercontent.com/Stoshka115/Order-Launcher/main/assets/mods/createutilities-0.3.21.20.1.jar"
+    },
+    {
+      "name": "create_power_loader-2.0.3-mc1.20.1.jar",
+      "url": "https://raw.githubusercontent.com/Stoshka115/Order-Launcher/main/assets/mods/create_power_loader-2.0.3-mc1.20.1.jar"
+    },
+    {
+      "name": "pipez-forge-1.20.1-1.2.26.jar",
+      "url": "https://raw.githubusercontent.com/Stoshka115/Order-Launcher/main/assets/mods/pipez-forge-1.20.1-1.2.26.jar"
+    },
+    {
+      "name": "refinedstorage-1.12.4.jar",
+      "url": "https://raw.githubusercontent.com/Stoshka115/Order-Launcher/main/assets/mods/refinedstorage-1.12.4.jar"
     }
   ],
   "removeMods": []

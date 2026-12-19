@@ -498,6 +498,11 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
+  const portableExe = process.env.PORTABLE_EXECUTABLE_FILE;
+  if (portableExe && fs.existsSync(`${portableExe}.update`)) {
+    try { fs.unlinkSync(`${portableExe}.update`); } catch {}
+  }
+
   const cfg = loadConfig();
   if (cfg.dirChosen && cfg.gameDir) {
     ensureServersDat(cfg.gameDir);
@@ -544,35 +549,60 @@ ipcMain.handle('install-launcher-update', async (_, { downloadUrl, size, pageUrl
     mainWindow?.webContents.send('launch-status', { text: 'Перезапуск лаунчера...', progress: 100 });
 
     const psPath = path.join(os.tmpdir(), 'ol-self-update.ps1');
+    const logPath = path.join(os.tmpdir(), 'ol-self-update.log');
     const esc = (s) => s.replace(/'/g, "''");
     const psScript = [
       `$pidToWait = ${process.pid}`,
       `$src = '${esc(updatePath)}'`,
       `$dst = '${esc(portableExe)}'`,
+      `$log = '${esc(logPath)}'`,
       `try { Wait-Process -Id $pidToWait -Timeout 15 -ErrorAction SilentlyContinue } catch {}`,
-      `Start-Sleep -Milliseconds 1200`,
+      `Start-Sleep -Milliseconds 800`,
       `$moved = $false`,
-      `for ($i = 0; $i -lt 25; $i++) {`,
+      `for ($i = 0; $i -lt 60; $i++) {`,
       `  try {`,
-      `    Move-Item -LiteralPath $src -Destination $dst -Force`,
-      `    $moved = $true`,
-      `    break`,
-      `  } catch { Start-Sleep -Milliseconds 500 }`,
+      `    if (Test-Path -LiteralPath $src) {`,
+      `      Move-Item -LiteralPath $src -Destination $dst -Force -ErrorAction Stop`,
+      `      $moved = $true`,
+      `      break`,
+      `    }`,
+      `  } catch {`,
+      `    if ($i -eq 59) { $_ | Out-File -FilePath $log -Encoding UTF8 }`,
+      `  }`,
+      `  Start-Sleep -Milliseconds 500`,
       `}`,
       `if ($moved -and (Test-Path -LiteralPath $dst)) {`,
       `  Start-Process -FilePath $dst`,
       `}`,
       `Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue`
     ].join('\r\n');
-    fs.writeFileSync(psPath, psScript, 'utf-8');
+    // UTF-8 BOM обязателен для PowerShell 5.1 при кириллице в путях
+    fs.writeFileSync(psPath, `\uFEFF${psScript}`, 'utf-8');
 
-    const child = spawn(
-      'powershell.exe',
-      ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', psPath],
-      { detached: true, windowsHide: true, stdio: 'ignore' }
-    );
-    child.unref();
-    app.quit();
+    // Запускаем updater через Win32_Process.Create, чтобы полностью разорвать Job Object от NSIS portable stub
+    const launcherCmd = `powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "${psPath}"`;
+    const spawnDetachedPs = [
+      `$s = ([wmiclass]"Win32_ProcessStartup").CreateInstance()`,
+      `$s.ShowWindow = 0`,
+      `([wmiclass]"Win32_Process").Create('${esc(launcherCmd)}', $null, $s) | Out-Null`
+    ].join('; ');
+
+    try {
+      execFileSync(
+        'powershell.exe',
+        ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-Command', spawnDetachedPs],
+        { windowsHide: true, timeout: 8000 }
+      );
+    } catch {
+      const child = spawn(
+        'powershell.exe',
+        ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', psPath],
+        { detached: true, windowsHide: true, stdio: 'ignore' }
+      );
+      child.unref();
+    }
+
+    setTimeout(() => app.exit(0), 150);
     return { ok: true };
   } catch (err) {
     mainWindow?.webContents.send('launch-status', { text: `Ошибка обновления: ${err.message}`, progress: 0 });
